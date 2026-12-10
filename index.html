@@ -6251,11 +6251,22 @@ function setRoomGridMode(mode){
 }
 </style>
 <script>
+/* v7 mobile navigation: call the page router directly.
+   The legacy sidebar links are not present in this build. */
 (()=>{const nav=document.querySelector('.v7-mobile-nav');if(!nav)return;
- nav.addEventListener('click',e=>{const b=e.target.closest('[data-v7route]');if(!b)return;e.preventDefault();const route=b.dataset.v7route;const target=b.dataset.target;
- if(target){const el=document.getElementById(target);if(el){el.scrollIntoView({behavior:'smooth',block:'start'});return;}}
- const links=[...document.querySelectorAll('.sidebar-link[data-page]')];let link=links.find(x=>x.dataset.page===route);if(link)link.click();else if(route==='spaces'){let l=links.find(x=>x.dataset.page==='rooms'||x.dataset.page==='spaces');if(l)l.click();}
- });})();
+ nav.addEventListener('click',e=>{
+   const b=e.target.closest('[data-v7route]');
+   if(!b)return;
+   e.preventDefault();
+   const route=b.dataset.v7route;
+   const target=b.dataset.target||null;
+   if(typeof window.funhouseShowPage==='function'){
+     window.funhouseShowPage(route,target);
+   }else{
+     console.error('Funhouse page router is unavailable for route:',route);
+   }
+ });
+})();
 </script>
 <div aria-label="Room theme picker" class="v7-theme-popup" hidden="" id="v7ThemePopup"><div class="v7-theme-popup-head"><strong>🎀 Choose a Room Theme</strong><button aria-label="Close themes" id="v7ThemeClose" type="button">✕</button></div><div class="fh-room-theme-grid" id="v7ThemePopupGallery"></div></div>
 <style>.v7-theme-popup{position:fixed;z-index:10001;left:10px;right:10px;bottom:calc(92px + env(safe-area-inset-bottom));max-height:70vh;overflow:auto;background:linear-gradient(145deg,#fff9ff,#f4eaff);color:#493b55;border:2px solid #e7c7f2;border-radius:24px;padding:14px;box-shadow:0 16px 40px #39283f55}.v7-theme-popup[hidden]{display:none!important}.v7-theme-popup-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-size:1.1rem}.v7-theme-popup-head button{border-radius:50%;border:1px solid #d9b8e9;background:#ead8f8;color:#493b55;font-size:1rem;padding:8px 12px}.v7-theme-popup .fh-room-theme-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.v7-theme-popup .fh-room-theme{padding:9px}.v7-theme-popup .fh-room-theme small{font-size:.75rem}#fhRoomThemeToggle{border-radius:999px;padding:10px 16px;background:#ead8f8;color:#493b55;border:1px solid #bda4d5;font-weight:800}@media(min-width:701px){.v7-theme-popup{bottom:20px;left:auto;right:20px;width:min(520px,90vw);max-height:75vh}}
