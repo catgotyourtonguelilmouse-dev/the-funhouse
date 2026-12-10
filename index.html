@@ -3614,9 +3614,9 @@ function closeFunhouseSidebar(){
   }
   window.funhouseShowPage=showPage;
   window.funhouseOpenLogin=function(){
-    if(typeof window.funhouseShowPage==='function')window.funhouseShowPage('settings','playerFeedback');
-    const reveal=()=>{const panel=document.getElementById('fhCommunityAuth');if(panel){panel.scrollIntoView({behavior:'smooth',block:'center'});const email=document.getElementById('fhAuthEmail');if(email)email.focus({preventScroll:true});}else{const feedback=document.getElementById('playerFeedback');if(feedback)feedback.scrollIntoView({behavior:'smooth',block:'center'});}};
-    window.setTimeout(reveal,350);
+    if(typeof window.funhouseShowPage==='function')window.funhouseShowPage('home');
+    const open=()=>window.funhouseShowAccountScreen&&window.funhouseShowAccountScreen();
+    window.setTimeout(open,80);
   };
   document.querySelectorAll('.sidebar-link[data-page]').forEach(link=>{
     link.addEventListener('click',event=>{
@@ -5422,6 +5422,61 @@ function setRoomGridMode(mode){
   let auth = null, db = null, currentUser = null, unsubscribeReviews = null;
   let firebaseReady = false, currentPlayerProfile = null, usernameValid = false;
 
+  // Dedicated account screen: keep sign-in separate from the long community/settings page.
+  const accountScreen = document.createElement('div');
+  accountScreen.id = 'fhAccountScreen';
+  accountScreen.className = 'fh-account-screen';
+  accountScreen.hidden = true;
+  accountScreen.setAttribute('role','dialog');
+  accountScreen.setAttribute('aria-modal','true');
+  accountScreen.setAttribute('aria-labelledby','fhAccountScreenTitle');
+  accountScreen.innerHTML = `
+    <div class="fh-account-dialog">
+      <button type="button" class="fh-account-close" id="fhAccountClose" aria-label="Close sign-in">×</button>
+      <span class="fh-id-kicker">WELCOME TO THE FUNHOUSE</span>
+      <h2 id="fhAccountScreenTitle">Your account, your adventures.</h2>
+      <p class="fh-account-intro">Sign in or create an account to protect your identity and connect with friends.</p>
+      <div id="fhAccountAuthMount"></div>
+      <p class="fh-account-footnote">Your existing game progress stays on this device unless you explicitly choose to back it up.</p>
+    </div>`;
+  document.body.appendChild(accountScreen);
+  const authMount = accountScreen.querySelector('#fhAccountAuthMount');
+  if (signedOut && authMount) authMount.appendChild(signedOut);
+  const accountClose = () => { accountScreen.hidden = true; document.body.classList.remove('fh-account-open'); };
+  window.funhouseShowAccountScreen = () => {
+    accountScreen.hidden = false;
+    document.body.classList.add('fh-account-open');
+    const email = byId('fhAuthEmail');
+    if (email) setTimeout(()=>email.focus({preventScroll:true}),80);
+  };
+  byId('fhAccountClose')?.addEventListener('click',accountClose);
+  accountScreen.addEventListener('click',event=>{if(event.target===accountScreen)accountClose();});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!accountScreen.hidden)accountClose();});
+  const accountScreenStyle = document.createElement('style');
+  accountScreenStyle.textContent = `
+    .fh-account-screen[hidden]{display:none!important}
+    .fh-account-screen{position:fixed;inset:0;z-index:100000;display:grid;place-items:center;padding:18px;background:rgba(8,12,20,.82);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);overflow:auto}
+    .fh-account-dialog{position:relative;width:min(100%,480px);max-height:min(90dvh,850px);overflow:auto;box-sizing:border-box;padding:28px 22px 22px;border:1px solid rgba(195,160,230,.55);border-radius:24px;background:linear-gradient(145deg,#fffaff,#f0eaff);color:#30243c;box-shadow:0 24px 80px rgba(0,0,0,.4)}
+    .fh-account-dialog h2{margin:8px 40px 8px 0;color:#30243c;font-size:clamp(1.5rem,6vw,2rem);line-height:1.15}
+    .fh-account-intro,.fh-account-footnote{color:#62566d;line-height:1.5}
+    .fh-account-close{position:absolute;right:14px;top:12px;width:40px;height:40px;border:0;border-radius:12px;background:#e9ddf5;color:#352846;font-size:1.7rem;cursor:pointer}
+    .fh-account-dialog [hidden]{display:none!important}
+    .fh-account-dialog #fhAuthSignedOut>p:first-child{color:#40334d}
+    .fh-account-dialog #fhAuthSignedOut label{color:#40334d;font-weight:750}
+    .fh-account-dialog #fhAuthSignedOut .fh-feedback-actions{display:grid;grid-template-columns:1fr;gap:10px}
+    .fh-account-dialog #fhAuthSignedOut button{width:100%;min-height:48px;border-radius:12px;font-weight:800}
+    .fh-account-dialog #fhAuthSignedOut button#fhGoogleSignIn{background:#20202b;color:#fff;border:1px solid #d5bd57}
+    .fh-account-dialog #fhAuthSignedOut button#fhEmailSignIn{background:#8c62c7;color:#fff}
+    .fh-account-dialog #fhAuthSignedOut button#fhEmailRegister{background:#fff;color:#54376e;border:1px solid #cbb8df}
+    .fh-account-footnote{font-size:.78rem;margin:16px 0 0}
+    body.fh-account-open{overflow:hidden}
+    .fh-id-copy,.fh-id-upgrade p{color:#5e5268!important;opacity:1!important}
+    .fh-id-hint{color:#665a70!important;opacity:1!important}
+    .fh-sync-card p,.fh-sync-card label,.fh-sync-card small{color:#5d5069}
+    .fh-review-status{color:#5e5268;opacity:1}
+  `;
+  document.head.appendChild(accountScreenStyle);
+
   // Progress Sync v5.182. Explicit user action only; never uploads on sign-in.
   const SYNC_CHUNK_CHARS = 180000;
   const SYNC_MAX_BYTES = 8 * 1024 * 1024;
@@ -5718,8 +5773,12 @@ function setRoomGridMode(mode){
         : error.code === 'username/cooldown' ? error.message
         : error.code === 'username/migration-required' ? error.message
         : error.code === 'permission-denied'
-          ? 'Username setup is waiting for the secure Firestore rules to be installed.'
-          : 'Could not reserve that username. Please try again.';
+          ? 'Firebase denied the username reservation. The deployed Firestore rules must allow an authenticated player to read/reserve their own username document and update their own user profile.'
+        : error.code === 'failed-precondition'
+          ? 'Firebase rejected the username transaction. Check the Firestore console for the exact failed precondition.'
+        : error.code === 'unavailable'
+          ? 'Firestore is temporarily unavailable. Check your connection and try again.'
+        : 'Username claim failed (' + (error.code || 'unknown error') + '). ' + (error.message || 'Check the browser console and Firestore rules.');
       setStatus(message,true);
       validateUsername(usernameField.value);
     }
@@ -5903,11 +5962,14 @@ function setRoomGridMode(mode){
     try {
       setStatus(createAccount ? 'Creating your account…' : 'Signing in…', false);
       const credential = firebase.auth.EmailAuthProvider.credential(email,password);
-      if (currentUser && currentUser.isAnonymous) {
+      if (currentUser && currentUser.isAnonymous && createAccount) {
+        // Registering from a guest session links credentials and preserves that UID.
         await currentUser.linkWithCredential(credential);
       } else if (createAccount) {
         await auth.createUserWithEmailAndPassword(email,password);
       } else {
+        // "Sign in" means sign in to the existing account, not link it to a guest.
+        // Device-local game saves remain on this browser and are not overwritten.
         await auth.signInWithEmailAndPassword(email,password);
       }
     } catch (error) {
@@ -5995,6 +6057,10 @@ function setRoomGridMode(mode){
         return;
       }
       updateAuthUI(user);
+      if (user && !user.isAnonymous) {
+        accountScreen.hidden = true;
+        document.body.classList.remove('fh-account-open');
+      }
       loadReviews();
       try {
         await loadOrCreatePlayerProfile(user);
