@@ -6878,6 +6878,24 @@ body.fh3d-lock-scroll{overflow:hidden!important}
   retry.addEventListener('click',()=>{retry.disabled=true;retry.textContent='Trying again…';if(rooms[roomKey||kind])delete rooms[roomKey||kind];shell.remove();target.dataset.fhEditable3d='';addRoomEntry(kind,target,roomKey)});
   panel.append(title,detail,retry);viewport.append(panel);
  }
+ function createRoomRenderer(){
+  // Mobile-safe renderer: avoid expensive antialiasing and try WebGL2 then WebGL1.
+  const attrs={alpha:false,antialias:false,depth:true,stencil:false,
+   powerPreference:'default',failIfMajorPerformanceCaveat:false,preserveDrawingBuffer:false};
+  const attempts=['webgl2','webgl','experimental-webgl'];
+  let lastError=null;
+  for(const type of attempts){
+   const canvas=document.createElement('canvas');
+   let context=null;
+   try{context=canvas.getContext(type,attrs)}catch(error){lastError=error;continue}
+   if(!context)continue;
+   try{return new THREE.WebGLRenderer({canvas,context,antialias:false,alpha:false,powerPreference:'default'})}
+   catch(error){lastError=error;try{const lose=context.getExtension('WEBGL_lose_context');if(lose)lose.loseContext()}catch(_){} }
+  }
+  // Last attempt lets Three.js choose the browser's preferred context itself.
+  try{return new THREE.WebGLRenderer({antialias:false,alpha:false,powerPreference:'default',failIfMajorPerformanceCaveat:false})}
+  catch(error){throw new Error('Unable to create a WebGL graphics context. '+(error&&error.message?error.message:(lastError&&lastError.message)||''))}
+ }
  function addRoomEntry(kind,target,roomKey){
   if(!target||target.dataset.fhEditable3d==='yes')return;target.dataset.fhEditable3d='yes';
   const roomId=roomKey||kind;const shell=document.createElement('section');shell.className='fh-live-room3d fh-live-room3d-editable';shell.dataset.kind=kind;shell.dataset.roomKey=roomId;
@@ -6886,10 +6904,10 @@ body.fh3d-lock-scroll{overflow:hidden!important}
   shell.append(head,viewport);target.insertAdjacentElement('beforebegin',shell);
   const controlsHost=shell;
   loadThree(loaded=>{
-   if(!loaded||!window.THREE){showRoomLoadError(kind,target,shell,viewport,key,'The 3D library could not be downloaded from the available sources. Check your connection and tap retry.');return}
+   if(!loaded||!window.THREE){showRoomLoadError(kind,target,shell,viewport,roomId,'The 3D library could not be downloaded from the available sources. Check your connection and tap retry.');return}
    try{
    const w=Math.max(280,viewport.clientWidth||520),h=Math.max(300,viewport.clientHeight||360);const scene=new THREE.Scene();scene.background=new THREE.Color(kind==='pet'?'#f3eafa':'#fbf0f6');
-   const camera=new THREE.PerspectiveCamera(34,w/h,.1,100);const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'low-power'});renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));renderer.setSize(w,h);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.domElement.style.touchAction='none';renderer.domElement.setAttribute('aria-label','Editable 3D room canvas');viewport.append(renderer.domElement);
+   const camera=new THREE.PerspectiveCamera(34,w/h,.1,100);const renderer=createRoomRenderer();renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.15));renderer.setSize(w,h);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=false;renderer.domElement.style.touchAction='none';renderer.domElement.setAttribute('aria-label','Editable 3D room canvas');viewport.append(renderer.domElement);
    scene.add(new THREE.HemisphereLight(0xffffff,0x9b84a5,2.0));const keyLight=new THREE.DirectionalLight(0xffffff,2.15);keyLight.position.set(3.5,7,5);keyLight.castShadow=true;keyLight.shadow.mapSize.set(1024,1024);keyLight.shadow.camera.left=-7;keyLight.shadow.camera.right=7;keyLight.shadow.camera.top=7;keyLight.shadow.camera.bottom=-7;scene.add(keyLight);const fill=new THREE.DirectionalLight(0xffd9ed,.55);fill.position.set(-4,3,1);scene.add(fill);
    const roomGroup=new THREE.Group();scene.add(roomGroup);const entry={kind,key:roomId,shell,viewport,scene,camera,renderer,roomGroup,status:null,controls:null,selected:null,selectedType:null,selectionHelper:null,objectMap:new Map(),pickables:[],pointer:new THREE.Vector2(),raycaster:new THREE.Raycaster(),zoom:1,yaw:.62,pitch:.45,visible:true,dead:false,pet:null,themeSelect:null};rooms[entry.key||kind]=entry;
    createControls(entry);rebuildRoom(entry);placeCamera(entry);
